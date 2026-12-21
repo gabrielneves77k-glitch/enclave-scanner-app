@@ -53,7 +53,7 @@ sealed class MainForm : Form
         code.BackColor = Card; code.ForeColor = Green; code.BorderStyle = BorderStyle.FixedSingle;
         code.CharacterCasing = CharacterCasing.Upper; code.MaxLength = 12;
 
-        consent.Text = "Autorizo o Enclave Scanner a verificar arquivos do GTA/SA-MP, pastas Downloads/Desktop/Lixeira, processos, a memória do gta_sa.exe e rastros de execução do Windows, e a enviar o relatório (inclui nome do PC e do usuário) ao staff do servidor.";
+        consent.Text = "Autorizo o Enclave Scanner a verificar arquivos do GTA/SA-MP, pastas Downloads/Desktop/Lixeira, processos, a memória do gta_sa.exe e rastros de execução do Windows, e a enviar o relatório (inclui nome do PC e do usuário) ao staff do servidor. Nenhuma cópia fica salva neste PC.";
         consent.Location = new Point(28, 156);
         consent.Size = new Size(744, 44);
         consent.ForeColor = Txt;
@@ -100,8 +100,8 @@ sealed class MainForm : Form
         var sc = new Scanner
         {
             OwnHash = SafeOwnHash(),
-            Progress = (p, s) => UI(() => { bar.Value = Math.Clamp(p, 0, 100); status.Text = s + "..."; }),
-            Found = f => { lock (all) all.Add(f); UI(() => Append(f)); },
+            Progress = (p, s) => UI(() => { bar.Value = Math.Clamp(p, 0, 100); status.Text = s + "..."; log.AppendText("• " + s + "\n"); }),
+            Found = f => { lock (all) all.Add(f); },
             AskFolder = () => (string?)Invoke(new Func<string?>(() =>
             {
                 using var d = new FolderBrowserDialog { Description = "Selecione a pasta do GTA San Andreas" };
@@ -115,43 +115,22 @@ sealed class MainForm : Form
         var verdict = Verdict(list);
         var report = BuildReport(code.Text.Trim(), verdict, list);
 
-        string savedAt = "";
-        try
-        {
-            savedAt = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), $"EnclaveScanner_{code.Text.Trim()}.txt");
-            File.WriteAllText(savedAt, report, Encoding.UTF8);
-        }
-        catch { }
-
         status.Text = "Enviando relatório...";
         string sent;
-        try { sent = await Upload(code.Text.Trim(), verdict, list, report); }
+        try { sent = await Upload(code.Text.Trim(), verdict, list, report, sc); }
         catch (Exception ex) { sent = "Falha no envio: " + ex.Message; }
 
         bar.Value = 100;
-        status.Text = $"Concluído: {verdict}. {sent}";
-        log.SelectionColor = Green;
-        log.AppendText($"\n=== {verdict} ===\n{sent}\n");
-        if (savedAt != "") log.AppendText($"Cópia salva em: {savedAt}\n");
+        bool ok = sent.StartsWith("Relatório enviado");
+        status.Text = ok ? "Verificação concluída." : "Não foi possível enviar.";
+        log.SelectionColor = ok ? Green : Color.FromArgb(255, 200, 70);
+        log.AppendText(ok
+            ? "\nVerificação concluída. O relatório foi enviado ao staff.\nVocê já pode fechar este programa.\n"
+            : "\nNão foi possível enviar o relatório ao staff (" + sent + ").\nNenhuma cópia fica salva neste PC. Avise o staff para gerar um novo código e rode de novo.\n");
         start.Enabled = true; code.Enabled = true; consent.Enabled = true;
     }
 
     void UI(Action a) => BeginInvoke(a);
-
-    void Append(Finding f)
-    {
-        var color = f.Level switch
-        {
-            "FORTE" => Color.FromArgb(255, 90, 90),
-            "SUSPEITO" => Color.FromArgb(255, 200, 70),
-            "ATENCAO" => Blue,
-            _ => Muted
-        };
-        log.SelectionStart = log.TextLength;
-        log.SelectionColor = color;
-        log.AppendText($"[{f.Level}] {f.Category}: {f.Detail}\n");
-        log.ScrollToCaret();
-    }
 
     static string Verdict(List<Finding> l)
     {
@@ -186,11 +165,13 @@ sealed class MainForm : Form
         return sb.ToString();
     }
 
-    static async Task<string> Upload(string code, string verdict, List<Finding> f, string report)
+    static async Task<string> Upload(string code, string verdict, List<Finding> f, string report, Scanner sc)
     {
-        if (string.IsNullOrWhiteSpace(Rules.WorkerUrl)) return "Envio desativado; relatório salvo no Desktop.";
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        var json = JsonSerializer.Serialize(new { code, machine = Environment.MachineName, verdict, findings = f, report });
+        if (string.IsNullOrWhiteSpace(Rules.WorkerUrl)) return "Envio desativado (WorkerUrl vazio). Nada foi salvo.";
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(120) };
+        var data = new { installs = sc.Installs, findings = f, inventory = sc.Inventory, execs = sc.Execs, deleted = sc.Deleted, recycle = sc.Recycle };
+        var json = JsonSerializer.Serialize(new { code, machine = Environment.MachineName, user = Environment.UserName, verdict, report, data },
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
         var res = await http.PostAsync(Rules.WorkerUrl, new StringContent(json, Encoding.UTF8, "application/json"));
         return res.IsSuccessStatusCode ? "Relatório enviado ao staff." : $"Falha no envio (HTTP {(int)res.StatusCode}).";
     }

@@ -1,47 +1,54 @@
 namespace EnclaveScanner;
 
-/// <summary>Todas as regras de detecção ficam aqui. Edite as listas para ampliar.</summary>
+/// <summary>Regras de detecção do scanner. A lista de arquivos permitidos fica no painel (Worker).</summary>
 static class Rules
 {
-    // URL do seu Cloudflare Worker que recebe o relatório (deixe vazio para só salvar no Desktop).
+    // Endereço do Worker que recebe o relatório (termina com /report). Vazio = só salva no Desktop.
     public const string WorkerUrl = "https://encalve-scanner.gabrielneves77k.workers.dev/report";
 
-    // Nomes de ferramentas de cheat/injeção: achado = evidência forte.
+    // Ferramentas de cheat/injeção conhecidas: achado = evidência forte.
     public static readonly string[] Tools =
     {
-        "nextcord", "sobeit", "rakbot", "raksamp", "extremeinjector", "extreme injector",
-        "xenos injector", "ghinjector", "dllinjector", "sampcheat", "samp cheat", "sampmenu"
+        "nextcord", "sobeit", "s0beit", "rakbot", "raksamp", "extremeinjector", "extreme injector",
+        "xenos injector", "ghinjector", "dllinjector", "sampcheat", "samp cheat", "blasthack", "cheat engine", "cheatengine"
     };
 
     // Termos genéricos: em nome de arquivo/processo = suspeito; na memória = atenção (pode ser texto de chat).
     public static readonly string[] Generic =
     {
-        "aimbot", "wallhack", "triggerbot", "silentaim", "silent aim", "speedhack", "autoaim", "norecoil"
+        "aimbot", "aimhack", "wallhack", "triggerbot", "silentaim", "silent aim", "speedhack", "autoaim",
+        "norecoil", "no recoil", "rapid fire", "rapidfire", "fly hack", "flyhack", "teleport hack",
+        "weapon hack", "god mode", "godmode", "auto cbug", "infinite run", "air walk", "car fly"
     };
 
     // Ferramentas dual-use (nome de arquivo, processo, registro). Não entram na varredura de memória.
     public static readonly string[] Weak =
     {
-        "cheatengine", "cheat engine", "processhacker", "process hacker", "autohotkey",
-        "injector", "x64dbg", "ollydbg", "sampfuncs", "dumper"
+        "processhacker", "process hacker", "autohotkey", "injector", "x64dbg", "ollydbg", "dumper"
     };
 
-    // Extensões de scripts/plugins que merecem atenção dentro da pasta do GTA.
-    public static readonly string[] PluginExt = { ".asi", ".cleo", ".cs", ".lua", ".sf" };
+    // Programas que só dão atenção quando estão EM EXECUÇÃO durante a SS.
+    public static readonly string[] Plugins = { ".asi", ".cleo", ".cs", ".lua", ".sf" };
 
-    // Arquivos permitidos pelo servidor (nome em minúsculas). Acrescente os mods liberados.
+    // Módulos/plugins permitidos (nome em minúsculas) para a checagem de módulos carregados.
     public static readonly HashSet<string> Allowed = new(StringComparer.OrdinalIgnoreCase)
     {
-        "modloader.asi", "vorbisfile.dll", "vorbis.dll", "vorbishooked.dll", "ogg.dll",
-        "binkw32.dll", "eax.dll", "mss32.dll", "samp.dll", "d3d9.dll"
+        "modloader.asi", "moonloader.asi", "cleo.asi", "sampfuncs.asi", "sampvoice.asi", "silentpatchsa.asi",
+        "crashes.asi", "booster.asi", "colormod.asi", "fastload.asi", "fpsboost.asi", "limitpeds.asi",
+        "optimizednametags.asi", "realskybox.sa.asi", "framerateVigilante.sa.asi", "rundll32exefix.asi",
+        "fix.black_roads.asi", "refreshratefixbydarkp1xel32.asi"
     };
 
-    // Hashes SHA-256 oficiais (nome do arquivo em minúsculas -> hash). Preencha para detectar arquivos modificados.
+    // Hashes SHA-256 oficiais (nome em minúsculas -> hash). Opcional: o painel já confere o CRC32 dos permitidos.
     public static readonly Dictionary<string, string> KnownHashes = new();
 
     // Extensões que não deveriam conter um executável (renomeação para esconder).
     public static readonly string[] DisguiseExt =
         { ".txt", ".png", ".jpg", ".jpeg", ".dat", ".ini", ".cfg", ".bin", ".tmp", ".log", ".bmp" };
+
+    // Extensões cujo CRC32 é calculado no inventário (o painel compara com a pasta permitida).
+    public static readonly HashSet<string> CrcExt = new(StringComparer.OrdinalIgnoreCase)
+        { ".exe", ".dll", ".asi", ".cleo", ".cs", ".lua", ".sf", ".bat", ".sh", ".luac", ".sa" };
 
     public static string? MatchTool(string s) => Find(s, Tools);
     public static string? MatchGeneric(string s) => Find(s, Generic);
