@@ -4,7 +4,7 @@ namespace EnclaveScanner;
 static class Rules
 {
     // URL do seu Cloudflare Worker que recebe o relatório (deixe vazio para só salvar no Desktop).
-    public const string WorkerUrl = "";
+    public const string WorkerUrl = "https://encalve-scanner.gabrielneves77k.workers.dev/report";
 
     // Nomes de ferramentas de cheat/injeção: achado = evidência forte.
     public static readonly string[] Tools =
